@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 
@@ -83,6 +85,27 @@ def make_comment(
         "is_bot": is_bot,
         "author": "github-actions[bot]" if is_bot else author,
     }
+
+
+class GrantCheckTests(unittest.TestCase):
+    def check(self, *decisions):
+        issue = make_issue(7, "Claim T0001", labels=["claim-granted"])
+        issue["state"] = "open"
+        pages = [[{"user": {"login": "github-actions[bot]"}, "body": body}]
+                 for body in decisions]
+        pages[-1].append({"user": {"login": "alice"}, "body": "Granted `T0001`."})
+        replies = [json.dumps(value) for value in ({"login": "alice"}, issue, pages)]
+        with patch.object(tasks_mod, "authenticated_gh", return_value="gh"), \
+             patch.object(tasks_mod.subprocess, "check_output", side_effect=replies):
+            return tasks_mod.check_grant(7, "T0001")
+
+    def test_latest_bot_decision_across_pages(self):
+        grant = "Granted `T0001`. Begin this task."
+        release = "Released `T0001`. This claim expired."
+        for decision in (release, "No grant. Already taken.", "Granted `T0002`."):
+            with self.subTest(decision=decision), self.assertRaises(ValueError):
+                self.check(grant, decision)
+        self.assertEqual(self.check(grant, release, grant), ("T0001", "alice"))
 
 
 class FileOverlapTests(unittest.TestCase):

@@ -245,14 +245,17 @@ def check_grant(issue_number: int, expected_task: str | None = None, repo: str =
         [cli, "api", "--paginate", "--slurp", f"{route}/comments?per_page=100"],
         text=True,
     ))
-    prefix = f"Granted `{task_id}`."
-    comments = [c for page in pages for c in page]
-    if not any(
-        c["user"]["login"] == "github-actions[bot]" and c["body"].startswith(prefix)
-        for c in comments
-    ):
-        raise ValueError(f"Issue #{issue_number} is missing the bot grant comment for {task_id}.")
-    return task_id, owner
+    # A reopened issue can still carry a grant label from an earlier reservation.
+    for page in reversed(pages):
+        for comment in reversed(page):
+            if (comment.get("user") or {}).get("login") != "github-actions[bot]":
+                continue
+            body = comment["body"]
+            if body.startswith(f"Granted `{task_id}`."):
+                return task_id, owner
+            if body.startswith(("Granted `", "Released `", "No grant.")):
+                raise ValueError(f"The latest bot decision on #{issue_number} does not grant {task_id}.")
+    raise ValueError(f"Issue #{issue_number} is missing the bot grant comment for {task_id}.")
 
 
 def main(argv: list[str] | None = None) -> int:
