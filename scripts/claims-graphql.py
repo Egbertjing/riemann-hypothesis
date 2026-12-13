@@ -187,8 +187,8 @@ class ClaimsGraphQL:
         """Pull requests in this repository or a trusted one that link the issue and have landed.
 
         A pull request here lands in a batch: GitHub marks it merged but does not close the issues
-        it names. Mathlib and Tau Ceti use Bors, which closes pull requests unmerged with a
-        `[Merged by Bors]` title.
+        it names. Mathlib and Tau Ceti mark landed pull requests with a `[Merged by Bors]`
+        title even when GitHub reports them as closed rather than merged.
         """
         return sorted({
             ref for pr in self._linked_prs(issue)
